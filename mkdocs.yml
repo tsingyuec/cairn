@@ -6,10 +6,11 @@
 # 这里通过 INHERIT 合并进来；要调顺序/名称就改 content/ 下的目录名与文件名。
 INHERIT: build/nav.yml
 
-site_name: cairn · 知识体系
-site_description: 跨学科概念、通用方法、具体模型与原始数据资源的可引用知识网络
-# GitHub Pages 发布地址。
-site_url: "https://tsingyuec.github.io/cairn/"
+site_name: TsingYue's Blog
+site_description: 把 Bilibili / YouTube 视频整理成「图文博客」的合集
+site_url: https://tsingyuec.github.io/video2blog-content/
+repo_url: https://github.com/tsingyuec/video2blog-content
+repo_name: tsingyuec/video2blog-content
 edit_uri: ""
 
 docs_dir: build/docs
@@ -89,4 +90,4 @@ hooks:
 extra:
   generator: false
 
-copyright: cairn · 逐来源保留原作者署名；站点组件来源见项目说明
+copyright: 内容由 video2blog skill 生成

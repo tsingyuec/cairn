@@ -100,5 +100,5 @@ for (const f of files.sort()) {
   }
 }
 
-console.log(`\n合计：扫描 ${files.length} 个页面，含公式或残留 $ 的页面 ${pages} 个，${total} 个公式，失败 ${bad} 个，含残留 $ 的页面 ${pagesWithStray} 个`);
+console.log(`\n合计：${pages} 个页面，${total} 个公式，失败 ${bad} 个，含残留 $ 的页面 ${pagesWithStray} 个`);
 process.exit(bad === 0 && pagesWithStray === 0 ? 0 : 1);

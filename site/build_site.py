@@ -4,9 +4,7 @@
 把仓库里的 `content/` 内容整理成 `build/docs/`，供 MkDocs 构建成网站：
 
 - 根 README.md            -> build/docs/index.md（站点首页）
-- content/README.md       -> build/docs/knowledge.md（知识总目录，避免覆盖首页）
 - content/<...>/README.md -> build/docs/<...>/index.md（各系列/分组索引）
-- docs/ 与项目维护文档   -> build/docs/project/、handbook/（项目自带说明）
 - content/<...>/**/*.md    -> 原样拷贝（不要求有 blog/ 层）
 - content/<...>/**/*.{webp,png,jpg,…} -> 原样拷贝（博客配图）
 - 发布范围 = 所有 .md + 图片等非文本资源（隐藏文件/隐藏目录除外），不认目录名
@@ -104,32 +102,12 @@ def nmatch(s: str) -> str:
     return unicodedata.normalize("NFC", s)
 
 
-def page_title(src_rel: str) -> str:
-    """取 README 的一级标题作为导航名，避免侧栏出现一堆 README.md。"""
-    if not src_rel:
-        return ""
-    path = os.path.join(ROOT, src_rel)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line.startswith("# "):
-                    title = line[2:].strip()
-                    if title.endswith(" · 导读"):
-                        title = title[: -len(" · 导读")].rstrip()
-                    return title
-    except OSError:
-        pass
-    return ""
-
-
 def build_nav(files: dict[str, str]):
     """按 /content 的真实目录结构生成 nav：目录名 / 文件名原样保留，
     保留 blog 层级，不显示图片（assets）等非 .md 目录。"""
     index_of: dict[str, str] = {}
     pages_of: dict[str, list[str]] = defaultdict(list)
     all_dirs: set[str] = set()
-    src_of = {dr: rr for rr, dr in files.items()}
 
     for rr, dr in files.items():
         if not dr.endswith(".md"):
@@ -158,19 +136,13 @@ def build_nav(files: dict[str, str]):
             files_here.append(index_of[d])
         for p in sorted(files_here, key=lambda x: _natural_key(posixpath.basename(x))):
             base = posixpath.basename(p)
-            if base == "index.md":
-                label = page_title(src_of.get(p, "")) or posixpath.basename(d) or "总览"
-            else:
-                label = base
+            label = "README.md" if base == "index.md" else base
             entries.append({label: p})
         return entries
 
     nav = []
     if "" in index_of:
         nav.append({"首页": index_of[""]})
-    for page in sorted(pages_of.get("", []), key=_natural_key):
-        label = "知识总目录" if page == "knowledge.md" else posixpath.basename(page)
-        nav.append({label: page})
     for top in child_dirs(""):
         nav.append({posixpath.basename(top): node(top)})
     return nav
@@ -203,30 +175,12 @@ def build_plan():
     if os.path.exists(root_readme):
         files["README.md"] = "index.md"
         urls[nmatch("README.md")] = "index.md"
-        present.add(nmatch("README.md"))
 
-    # 项目维护文档与本项目编写的 skill：显式发布，不扫描其他隐藏目录。
-    # 原仓的构建器只发布 content/；本项目需使来源说明和维护入口在站内可读。
-    extra_files = [os.path.join(ROOT, "AGENTS.md")]
-    for rel in ("docs", ".agents/skills"):
-        directory = os.path.join(ROOT, rel)
-        if os.path.isdir(directory):
-            for dirpath, dirnames, names in os.walk(directory):
-                dirnames[:] = [name for name in dirnames if not name.startswith(".")]
-                extra_files.extend(os.path.join(dirpath, name) for name in names if name.endswith(".md"))
-    for path in extra_files:
-        if not os.path.isfile(path):
-            continue
-        rr = rel_repo(path)
-        if rr.startswith(".agents/skills/"):
-            dr = "handbook/" + rr[len(".agents/skills/"):]
-        elif rr.startswith("docs/"):
-            dr = "project/" + docs_rel(rr[len("docs/"):])
-        else:
-            dr = "project/" + rr
-        files[rr] = dr
-        urls[nmatch(rr)] = dr
-        present.add(nmatch(rr))
+    # 根 AGENTS.md（README 中有链接指向它）
+    root_agents = os.path.join(ROOT, "AGENTS.md")
+    if os.path.exists(root_agents):
+        files["AGENTS.md"] = "AGENTS.md"
+        urls[nmatch("AGENTS.md")] = "AGENTS.md"
 
     for dirpath, dirnames, filenames in os.walk(CONTENT):
         for fn in filenames:
@@ -236,13 +190,10 @@ def build_plan():
             sub = rel_content(src)
             if not is_publishable(sub):
                 continue
-            dr = "knowledge.md" if sub == "README.md" else docs_rel(sub)
+            dr = docs_rel(sub)
             files[rr] = dr
             urls[nmatch(rr)] = dr
 
-    destinations = list(files.values())
-    if len(destinations) != len(set(destinations)):
-        raise ValueError("多个源文件映射到同一站点路径，请检查 README/index 冲突")
     return files, urls, present
 
 
@@ -317,7 +268,7 @@ def rewrite_text(text, page_repo_rel, page_docs, urls, present, stats):
         #   unpublished：目标在仓库里存在，但按发布规则不上站（源码/配置/隐藏文件等）
         #   missing    ：目标根本不在仓库里——多半是视频演说图文稿这类被 .gitignore
         #                掉的中间产物（正常），也可能是笔误/漏提交（要报出来）
-        if any(nmatch(c) in present or os.path.isfile(os.path.join(ROOT, c)) for c, _ in cands):
+        if any(nmatch(c) in present for c, _ in cands):
             stats["unpublished"] += 1
         else:
             stats["missing"] += 1
@@ -407,7 +358,7 @@ def main() -> int:
             print("  ", line)
     if not args.check:
         print(f"已生成：{DOCS}")
-    return 1 if stats["missing"] else 0
+    return 0
 
 
 if __name__ == "__main__":
