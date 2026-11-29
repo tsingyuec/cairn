@@ -95,10 +95,28 @@ def _has_subs(path: str) -> bool:
 
 
 def locate(series_dir: str, sec: dict, sub: dict) -> tuple[str, str, bool]:
-    """返回 (节目录, 小节目录, 是否已存在)。磁盘上已有的优先，否则用 README 推导名。"""
+    """返回 (节目录, 小节名, 博客是否已存在)。
+
+    博客布局是 `<节>/<小节>.md`（一个小节 = 一篇博客文件），不是 `<节>/<小节>/<小节>.md`。
+    磁盘上已有的优先，否则用 README 推导名；旧布局（同名目录）也算已存在，便于发现迁移。
+    """
     sec_dir = _pick(series_dir, sec["num"], sec["title"])
-    sub_dir = _pick(os.path.join(series_dir, sec_dir), sub["num"], sub["title"])
-    return sec_dir, sub_dir, os.path.isdir(os.path.join(series_dir, sec_dir, sub_dir))
+    sub_name = _pick(os.path.join(series_dir, sec_dir), sub["num"], sub["title"])
+    sec_path = os.path.join(series_dir, sec_dir)
+    exists = os.path.isfile(blog_path(sec_path, sub_name)) or os.path.isdir(
+        os.path.join(sec_path, sub_name)
+    )
+    return sec_dir, sub_name, exists
+
+
+def blog_path(sec_path: str, sub_name: str) -> str:
+    """<节>/<小节>.md —— 博客文件路径。"""
+    return os.path.join(sec_path, f"{sub_name}.md")
+
+
+def legacy_path(sec_path: str, sub_name: str) -> str:
+    """旧布局 <节>/<小节>/<小节>.md，仅用于提示迁移。"""
+    return os.path.join(sec_path, sub_name, f"{sub_name}.md")
 
 
 def _pick(parent: str, num: str, title: str) -> str:
@@ -125,15 +143,18 @@ def collect(paths: list[str], statuses: set[str]) -> list[dict]:
                 for sub in sec["subs"]:
                     if statuses and sub["status"] not in statuses:
                         continue
-                    sec_dir, sub_dir, exists = locate(series_dir, sec, sub)
+                    sec_dir, sub_name, exists = locate(series_dir, sec, sub)
+                    sec_path = os.path.join(series_dir, sec_dir)
+                    blog = blog_path(sec_path, sub_name)
                     out.append({
                         "readme": readme,
                         "series": os.path.basename(series_dir),
                         "sec_num": sec["num"],
                         "sec_title": sec["title"],
-                        "path": os.path.join(series_dir, sec_dir, sub_dir),
-                        "work": work_path(series_dir, sub_dir),
-                        "exists": exists,
+                        "path": blog,
+                        "work": work_path(series_dir, sub_name),
+                        "exists": os.path.isfile(blog),
+                        "legacy": os.path.isfile(legacy_path(sec_path, sub_name)),
                         **sub,
                     })
     return out
@@ -228,7 +249,9 @@ def show(rows: list[dict]) -> None:
             print(f"\n  {r['sec_num']} {r['sec_title']}")
         notes = [r["anchor"]] if r["anchor"] else []
         if not r["exists"] and r["status"] not in ("REUSE", "ABORT"):
-            notes.append("目录待建")
+            notes.append("博客待建")
+        if r.get("legacy") and not r["exists"]:
+            notes.append("旧布局待迁移：<小节>/<小节>.md -> <小节>.md")
         suffix = f"  ({', '.join(notes)})" if notes else ""
         print(f"    [{r['status']}] {r['num']} {r['title']}{suffix}")
         if r["goal"]:
